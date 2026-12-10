@@ -1,0 +1,47 @@
+name: Importar projeto da Central
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/importar-da-central.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: importar-da-central
+  cancel-in-progress: false
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PROJECT: "GPT World"
+      SOURCE_SHA: 5aa47302b6e057b264120af8a6ef0bef2fe0c090
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - name: Importar somente a pasta escolhida
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -e index.html; then
+            echo 'Projeto já importado; nenhuma alteração.'
+            exit 0
+          fi
+          src="$(mktemp -d)"
+          git -C "$src" init -q
+          git -C "$src" remote add origin https://github.com/devilsir/devilsir.github.io.git
+          git -C "$src" sparse-checkout set "$PROJECT"
+          git -C "$src" fetch --depth=1 --filter=blob:none origin "$SOURCE_SHA"
+          git -C "$src" -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = "$SOURCE_SHA"
+          test -f "$src/$PROJECT/index.html"
+          test ! -e "$src/$PROJECT/.github"
+          test ! -e "$src/$PROJECT/.git"
+          cp -a "$src/$PROJECT/." ./
+          touch .nojekyll
+          git add --all
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Importa $PROJECT da Central ($SOURCE_SHA)"
+          git push origin HEAD:refs/heads/main
